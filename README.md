@@ -64,7 +64,7 @@ O arquivo `LinkSprint.ini` fica na mesma pasta do `soh.exe` e pode ser editado c
 | `fov_exit_speed` | `8.0` | Velocidade da transição do FOV ao parar de correr. |
 | `min_move_speed` | `0.5` | Velocidade mínima do Link para ativar corrida e FOV. |
 | `hot_reload` | `true` | Recarrega o `LinkSprint.ini` automaticamente sem reiniciar o jogo. |
-| `log_to_file` | `true` | Grava diagnósticos em `LinkSprint.log` na pasta do jogo. |
+| `log_to_file` | `false` | Grava diagnósticos em `LinkSprint.log` na pasta do jogo. |
 
 ## Compilar do zero
 

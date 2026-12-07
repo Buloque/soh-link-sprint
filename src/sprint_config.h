@@ -20,7 +20,7 @@ struct SprintConfig {
     float fov_exit_speed = 8.0f;
     float min_move_speed = 0.5f;
     bool hot_reload = true;
-    bool log_to_file = true;
+    bool log_to_file = false;
 };
 
 struct ConfigHotReloadState {

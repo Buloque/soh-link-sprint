@@ -141,6 +141,7 @@ void TestConfig() {
     Check(std::fabs(cfg.speed_multiplier - 1.20f) < 0.001f, "Default speed_multiplier=1.20");
     Check(cfg.fov_enabled && cfg.disable_fov_in_prerendered && std::fabs(cfg.fov_boost - 15.0f) < 0.001f,
           "Default fov_boost=15.0 and disable_fov_in_prerendered=true");
+    Check(!cfg.log_to_file, "Default log_to_file=false");
 
     {
         std::ofstream out(tmp_ini, std::ios::trunc);

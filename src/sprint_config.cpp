@@ -99,7 +99,7 @@ min_move_speed = 0.5
 hot_reload = true
 
 # Gravar log de diagnostico em LinkSprint.log na pasta do jogo (true / false)
-log_to_file = true
+log_to_file = false
 )";
 
 } // namespace
