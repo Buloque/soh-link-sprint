@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -20,6 +21,32 @@ namespace {
 using PlayerGetMovementSpeedAndYawFn =
     std::int32_t (*)(void* player, float* out_speed_target, std::int16_t* out_yaw_target, float speed_mode, void* play);
 using ViewApplyPerspectiveFn = std::int32_t (*)(void* view);
+using MenuDrawItemFn = void (*)(void* menu, void* widget, std::uint32_t width, std::int32_t search_mode);
+
+using ImGuiCheckboxFn = bool (*)(const char* label, bool* v);
+using ImGuiSliderScalarFn = bool (*)(const char* label,
+                                     int data_type,
+                                     void* p_data,
+                                     const void* p_min,
+                                     const void* p_max,
+                                     const char* format,
+                                     int flags);
+using ImGuiBeginComboFn = bool (*)(const char* label, const char* preview_value, int flags);
+using ImGuiEndComboFn = void (*)();
+using ImGuiSelectableFn = bool (*)(const char* label, bool selected, int flags, std::uint64_t size_imvec2);
+using ImGuiSeparatorTextFn = void (*)(const char* label);
+using ImGuiSpacingFn = void (*)();
+
+struct ImGuiApi {
+    ImGuiCheckboxFn checkbox = nullptr;
+    ImGuiSliderScalarFn slider_scalar = nullptr;
+    ImGuiBeginComboFn begin_combo = nullptr;
+    ImGuiEndComboFn end_combo = nullptr;
+    ImGuiSelectableFn selectable = nullptr;
+    ImGuiSeparatorTextFn separator_text = nullptr;
+    ImGuiSpacingFn spacing = nullptr;
+    bool ready = false;
+};
 
 link_sprint::SprintConfig g_config{};
 link_sprint::ConfigHotReloadState g_reload_state{};
@@ -27,8 +54,11 @@ const link_sprint::BuildProfile* g_active_profile = nullptr;
 
 link_sprint::InlineHookHandle g_speed_hook{};
 link_sprint::InlineHookHandle g_view_hook{};
+link_sprint::InlineHookHandle g_menu_hook{};
 PlayerGetMovementSpeedAndYawFn g_orig_player_speed = nullptr;
 ViewApplyPerspectiveFn g_orig_view_apply = nullptr;
+MenuDrawItemFn g_orig_menu_draw_item = nullptr;
+ImGuiApi g_imgui{};
 
 std::uint64_t g_qpc_freq = 1;
 std::uint64_t g_last_player_tick_qpc = 0;
@@ -151,6 +181,133 @@ std::int32_t Hook_Player_GetMovementSpeedAndYaw(void* player,
     }
 
     return ret;
+}
+
+void SyncReloadTimestamp() {
+    if (g_reload_state.path.empty()) {
+        return;
+    }
+    WIN32_FILE_ATTRIBUTE_DATA attrs{};
+    if (GetFileAttributesExW(g_reload_state.path.c_str(), GetFileExInfoStandard, &attrs)) {
+        g_reload_state.last_write_time = attrs.ftLastWriteTime;
+        g_reload_state.has_timestamp = true;
+    }
+}
+
+void DrawLinkSprintEscMenuSection() {
+    if (!g_imgui.ready) {
+        return;
+    }
+
+    constexpr int kImGuiDataTypeFloat = 8;
+    bool changed = false;
+
+    g_imgui.spacing();
+    g_imgui.separator_text("LinkSprint");
+
+    changed |= g_imgui.checkbox("Ativar LinkSprint##ls", &g_config.enabled);
+
+    struct KeyPreset {
+        const char* label;
+        int vk;
+    };
+    static constexpr KeyPreset kKeyPresets[] = {
+        {"Shift", VK_SHIFT},       {"LShift", VK_LSHIFT},     {"RShift", VK_RSHIFT},
+        {"Ctrl", VK_CONTROL},      {"LCtrl", VK_LCONTROL},    {"RCtrl", VK_RCONTROL},
+        {"Alt", VK_MENU},          {"Space", VK_SPACE},       {"Tab", VK_TAB},
+        {"CapsLock", VK_CAPITAL},  {"Mouse4", VK_XBUTTON1},   {"Mouse5", VK_XBUTTON2},
+        {"E", 'E'},                {"Q", 'Q'},                {"F", 'F'},
+        {"C", 'C'},                {"V", 'V'},                {"R", 'R'},
+    };
+
+    const std::string cur_key = link_sprint::FormatVirtualKeyName(g_config.sprint_vk);
+    if (g_imgui.begin_combo("Tecla de Corrida##ls", cur_key.c_str(), 0)) {
+        for (const auto& preset : kKeyPresets) {
+            const bool is_sel = (g_config.sprint_vk == preset.vk);
+            if (g_imgui.selectable(preset.label, is_sel, 0, 0)) {
+                g_config.sprint_vk = preset.vk;
+                changed = true;
+            }
+        }
+        g_imgui.end_combo();
+    }
+
+    const char* mode_preview = g_config.toggle_mode ? "Toggle (Alternar)" : "Hold (Segurar)";
+    if (g_imgui.begin_combo("Modo de Corrida##ls", mode_preview, 0)) {
+        if (g_imgui.selectable("Hold (Segurar)", !g_config.toggle_mode, 0, 0)) {
+            g_config.toggle_mode = false;
+            changed = true;
+        }
+        if (g_imgui.selectable("Toggle (Alternar)", g_config.toggle_mode, 0, 0)) {
+            g_config.toggle_mode = true;
+            changed = true;
+        }
+        g_imgui.end_combo();
+    }
+
+    {
+        const float min_v = 0.50f;
+        const float max_v = 5.00f;
+        changed |= g_imgui.slider_scalar("Multiplicador de Velocidade##ls", kImGuiDataTypeFloat,
+                                         &g_config.speed_multiplier, &min_v, &max_v, "%.2fx", 0);
+    }
+
+    changed |= g_imgui.checkbox("FOV Dinamico##ls", &g_config.fov_enabled);
+    changed |= g_imgui.checkbox("Desativar FOV em Cenas Pre-renderizadas##ls",
+                                &g_config.disable_fov_in_prerendered);
+
+    {
+        const float min_v = -30.0f;
+        const float max_v = 60.0f;
+        changed |= g_imgui.slider_scalar("Aumento de FOV##ls", kImGuiDataTypeFloat,
+                                         &g_config.fov_boost, &min_v, &max_v, "%.1f deg", 0);
+    }
+    {
+        const float min_v = 60.0f;
+        const float max_v = 150.0f;
+        changed |= g_imgui.slider_scalar("FOV Maximo##ls", kImGuiDataTypeFloat,
+                                         &g_config.fov_max, &min_v, &max_v, "%.0f deg", 0);
+    }
+    {
+        const float min_v = 0.5f;
+        const float max_v = 60.0f;
+        changed |= g_imgui.slider_scalar("Velocidade Entrada FOV##ls", kImGuiDataTypeFloat,
+                                         &g_config.fov_enter_speed, &min_v, &max_v, "%.1f", 0);
+    }
+    {
+        const float min_v = 0.5f;
+        const float max_v = 60.0f;
+        changed |= g_imgui.slider_scalar("Velocidade Saida FOV##ls", kImGuiDataTypeFloat,
+                                         &g_config.fov_exit_speed, &min_v, &max_v, "%.1f", 0);
+    }
+    {
+        const float min_v = 0.0f;
+        const float max_v = 10.0f;
+        changed |= g_imgui.slider_scalar("Velocidade Minima##ls", kImGuiDataTypeFloat,
+                                         &g_config.min_move_speed, &min_v, &max_v, "%.2f", 0);
+    }
+
+    changed |= g_imgui.checkbox("Recarregar INI Automatico##ls", &g_config.hot_reload);
+    changed |= g_imgui.checkbox("Gravar Log em Arquivo##ls", &g_config.log_to_file);
+
+    if (changed) {
+        link_sprint::SaveConfigToFile(g_reload_state.path, g_config);
+        SyncReloadTimestamp();
+    }
+}
+
+void Hook_MenuDrawItem(void* menu, void* widget, std::uint32_t width, std::int32_t search_mode) {
+    g_orig_menu_draw_item(menu, widget, width, search_mode);
+
+    if (search_mode != 0 || !widget || !g_active_profile || !g_imgui.ready) {
+        return;
+    }
+
+    const char* cvar = *reinterpret_cast<const char* const*>(
+        reinterpret_cast<const std::uint8_t*>(widget) + g_active_profile->widget_cvar_offset);
+    if (cvar && std::strcmp(cvar, "gSettings.Controls.RightStickAim") == 0) {
+        DrawLinkSprintEscMenuSection();
+    }
 }
 
 std::int32_t Hook_View_ApplyPerspective(void* view) {
@@ -284,6 +441,37 @@ extern "C" __declspec(dllexport) bool SohPluginInitialize(const SohPluginContext
     }
     g_orig_view_apply = reinterpret_cast<ViewApplyPerspectiveFn>(view_trampoline);
 
+    if (g_active_profile->menu_draw_item.rva != 0 && g_active_profile->imgui.checkbox != 0) {
+        g_imgui.checkbox = reinterpret_cast<ImGuiCheckboxFn>(pe.image_base + g_active_profile->imgui.checkbox);
+        g_imgui.slider_scalar =
+            reinterpret_cast<ImGuiSliderScalarFn>(pe.image_base + g_active_profile->imgui.slider_scalar);
+        g_imgui.begin_combo =
+            reinterpret_cast<ImGuiBeginComboFn>(pe.image_base + g_active_profile->imgui.begin_combo);
+        g_imgui.end_combo = reinterpret_cast<ImGuiEndComboFn>(pe.image_base + g_active_profile->imgui.end_combo);
+        g_imgui.selectable =
+            reinterpret_cast<ImGuiSelectableFn>(pe.image_base + g_active_profile->imgui.selectable);
+        g_imgui.separator_text =
+            reinterpret_cast<ImGuiSeparatorTextFn>(pe.image_base + g_active_profile->imgui.separator_text);
+        g_imgui.spacing = reinterpret_cast<ImGuiSpacingFn>(pe.image_base + g_active_profile->imgui.spacing);
+        g_imgui.ready = true;
+
+        auto* menu_target = reinterpret_cast<void*>(
+            pe.image_base + g_active_profile->menu_draw_item.rva);
+        void* menu_trampoline = nullptr;
+        if (link_sprint::InstallInlineHook(
+                menu_target,
+                g_active_profile->menu_draw_item.prologue,
+                g_active_profile->menu_draw_item.prologue_len,
+                reinterpret_cast<void*>(&Hook_MenuDrawItem),
+                &menu_trampoline,
+                &g_menu_hook)) {
+            g_orig_menu_draw_item = reinterpret_cast<MenuDrawItemFn>(menu_trampoline);
+        } else {
+            g_imgui.ready = false;
+            LogLine(context->log, L"Aviso: hook de menu Esc indisponivel; usando apenas LinkSprint.ini.");
+        }
+    }
+
     RegisterLoadedModName(L"LinkSprint");
 
     std::wostringstream ok_msg;
@@ -296,9 +484,12 @@ extern "C" __declspec(dllexport) bool SohPluginInitialize(const SohPluginContext
 }
 
 extern "C" __declspec(dllexport) void SohPluginShutdown() {
+    link_sprint::RemoveInlineHook(g_menu_hook);
     link_sprint::RemoveInlineHook(g_view_hook);
     link_sprint::RemoveInlineHook(g_speed_hook);
+    g_orig_menu_draw_item = nullptr;
     g_orig_view_apply = nullptr;
     g_orig_player_speed = nullptr;
+    g_imgui = {};
     g_active_profile = nullptr;
 }

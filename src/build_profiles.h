@@ -20,14 +20,27 @@ struct HookTargetSpec {
     std::size_t prologue_len = 0;
 };
 
+struct ImGuiAddresses {
+    std::uint32_t checkbox = 0;
+    std::uint32_t slider_scalar = 0;
+    std::uint32_t begin_combo = 0;
+    std::uint32_t end_combo = 0;
+    std::uint32_t selectable = 0;
+    std::uint32_t separator_text = 0;
+    std::uint32_t spacing = 0;
+};
+
 struct BuildProfile {
     const wchar_t* name = nullptr;
     std::uint32_t time_date_stamp = 0;
     std::uint32_t size_of_image = 0;
     HookTargetSpec player_get_movement_speed_and_yaw{};
     HookTargetSpec view_apply_perspective{};
+    HookTargetSpec menu_draw_item{};
     std::size_t view_fovy_offset = 0x20;
     std::size_t play_cur_room_mesh_header_offset = 0x20E58;
+    std::size_t widget_cvar_offset = 0x20;
+    ImGuiAddresses imgui{};
 };
 
 ModulePeInfo ReadModulePeInfo(HMODULE module);

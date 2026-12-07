@@ -22,6 +22,7 @@ Uma única DLL (`50_LinkSprint.dll`) detecta automaticamente a versão do execut
 - **Aumento de velocidade** configurável (`speed_multiplier = 1.2` por padrão).
 - **FOV dinâmico** ao correr com transição suave de entrada/saída (`fov_boost`, `fov_max`, `fov_enter_speed`, `fov_exit_speed`).
 - **Proteção para cenas pré-renderizadas** (`disable_fov_in_prerendered = true`): desativa o aumento de FOV automaticamente em lojas, casas e fundos 2D para não distorcer o 3D, mantendo a corrida ativa.
+- **Menu Esc integrado**: todas as opções ficam disponíveis diretamente em **Esc > Settings > Controls > LinkSprint** e são salvas automaticamente no `LinkSprint.ini`.
 - **Hot-reload**: edite `LinkSprint.ini` com o jogo aberto e as mudanças aplicam em ~0,5s.
 
 ## Instalar
@@ -46,9 +47,9 @@ LinkSprint-v1.0.0-win64.zip
 5. *(Opcional)* Copie `LinkSprint.ini` para a pasta onde fica o `soh.exe`. Se não copiar, o mod cria o `LinkSprint.ini` padrão automaticamente na primeira execução.
 6. Abra o `soh.exe` normalmente. No menu do jogo (`Esc`), `Settings > General > About` exibe `LinkSprint` na lista de mods carregados.
 
-## Customização (`LinkSprint.ini`)
+## Customização (Menu Esc ou `LinkSprint.ini`)
 
-O arquivo `LinkSprint.ini` fica na mesma pasta do `soh.exe` e pode ser editado com o jogo aberto (`hot_reload = true`).
+Você pode ajustar todas as opções diretamente dentro do jogo em **Esc > Settings > Controls > LinkSprint** (as alterações são salvas automaticamente no `LinkSprint.ini`), ou editar o `LinkSprint.ini` na pasta do `soh.exe` com o jogo aberto (`hot_reload = true`).
 
 | Opção | Padrão | Descrição |
 | --- | --- | --- |

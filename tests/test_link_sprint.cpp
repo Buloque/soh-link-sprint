@@ -130,6 +130,10 @@ void TestConfig() {
     Check(link_sprint::ParseVirtualKeyName("F5", 0) == VK_F5, "ParseVirtualKeyName(F5)");
     Check(link_sprint::ParseVirtualKeyName("z", 0) == 'Z', "ParseVirtualKeyName(z)");
     Check(link_sprint::ParseVirtualKeyName("0x10", 0) == 0x10, "ParseVirtualKeyName(0x10)");
+    Check(link_sprint::FormatVirtualKeyName(VK_SHIFT) == "Shift", "FormatVirtualKeyName(VK_SHIFT)");
+    Check(link_sprint::FormatVirtualKeyName(VK_XBUTTON1) == "Mouse4", "FormatVirtualKeyName(VK_XBUTTON1)");
+    Check(link_sprint::FormatVirtualKeyName(VK_F5) == "F5", "FormatVirtualKeyName(VK_F5)");
+    Check(link_sprint::FormatVirtualKeyName('E') == "E", "FormatVirtualKeyName('E')");
 
     const std::filesystem::path tmp_ini = std::filesystem::temp_directory_path() / "LinkSprint_test.ini";
     std::filesystem::remove(tmp_ini);
@@ -161,6 +165,16 @@ void TestConfig() {
     Check(std::fabs(cfg.fov_boost - 22.5f) < 0.001f, "Custom fov_boost=22.5");
     Check(!cfg.disable_fov_in_prerendered, "Custom disable_fov_in_prerendered=false");
     Check(std::fabs(cfg.fov_max - 110.0f) < 0.001f, "Custom fov_max=110.0");
+
+    cfg.speed_multiplier = 1.75f;
+    cfg.sprint_vk = VK_XBUTTON2;
+    cfg.log_to_file = true;
+    Check(link_sprint::SaveConfigToFile(tmp_ini.wstring(), cfg), "SaveConfigToFile");
+    link_sprint::SprintConfig roundtrip{};
+    Check(link_sprint::LoadConfigFromFile(tmp_ini.wstring(), roundtrip), "LoadConfigFromFile after Save");
+    Check(roundtrip.sprint_vk == VK_XBUTTON2 && std::fabs(roundtrip.speed_multiplier - 1.75f) < 0.001f &&
+              roundtrip.log_to_file,
+          "SaveConfigToFile round-trip preserves settings");
 
     std::filesystem::remove(tmp_ini);
 }
@@ -276,6 +290,15 @@ void TestReferenceBinary(const std::wstring& exe_path, const wchar_t* expected_n
                           profile->view_apply_perspective.prologue,
                           profile->view_apply_perspective.prologue_len) == 0,
           "View_ApplyPerspective prologue matches byte-for-byte");
+
+    std::size_t menu_off = 0;
+    Check(RvaToFileOffset(bytes, profile->menu_draw_item.rva, &menu_off),
+          "Resolve MenuDrawItem RVA");
+    Check(menu_off + profile->menu_draw_item.prologue_len <= bytes.size() &&
+              std::memcmp(bytes.data() + menu_off,
+                          profile->menu_draw_item.prologue,
+                          profile->menu_draw_item.prologue_len) == 0,
+          "MenuDrawItem prologue matches byte-for-byte");
 }
 
 } // namespace

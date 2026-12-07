@@ -31,8 +31,10 @@ struct ConfigHotReloadState {
 };
 
 int ParseVirtualKeyName(const std::string& text, int fallback_vk);
+std::string FormatVirtualKeyName(int vk);
 bool WriteDefaultConfigIfMissing(const std::wstring& path);
 bool LoadConfigFromFile(const std::wstring& path, SprintConfig& out_config);
+bool SaveConfigToFile(const std::wstring& path, const SprintConfig& config);
 bool MaybeHotReloadConfig(ConfigHotReloadState& state, SprintConfig& config, std::uint64_t qpc_freq);
 
 } // namespace link_sprint

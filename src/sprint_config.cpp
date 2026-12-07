@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 
 namespace link_sprint {
@@ -160,6 +161,41 @@ int ParseVirtualKeyName(const std::string& text, int fallback_vk) {
     return fallback_vk;
 }
 
+std::string FormatVirtualKeyName(int vk) {
+    switch (vk) {
+        case VK_SHIFT: return "Shift";
+        case VK_LSHIFT: return "LShift";
+        case VK_RSHIFT: return "RShift";
+        case VK_CONTROL: return "Ctrl";
+        case VK_LCONTROL: return "LCtrl";
+        case VK_RCONTROL: return "RCtrl";
+        case VK_MENU: return "Alt";
+        case VK_LMENU: return "LAlt";
+        case VK_RMENU: return "RAlt";
+        case VK_SPACE: return "Space";
+        case VK_TAB: return "Tab";
+        case VK_CAPITAL: return "CapsLock";
+        case VK_RETURN: return "Enter";
+        case VK_BACK: return "Backspace";
+        case VK_XBUTTON1: return "Mouse4";
+        case VK_XBUTTON2: return "Mouse5";
+        case VK_UP: return "Up";
+        case VK_DOWN: return "Down";
+        case VK_LEFT: return "Left";
+        case VK_RIGHT: return "Right";
+        default: break;
+    }
+    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) {
+        return std::string(1, static_cast<char>(vk));
+    }
+    if (vk >= VK_F1 && vk <= VK_F24) {
+        return "F" + std::to_string((vk - VK_F1) + 1);
+    }
+    std::ostringstream out;
+    out << "0x" << std::hex << std::uppercase << std::setw(2) << std::setfill('0') << (vk & 0xFF);
+    return out.str();
+}
+
 bool WriteDefaultConfigIfMissing(const std::wstring& path) {
     if (path.empty()) {
         return false;
@@ -243,6 +279,53 @@ bool LoadConfigFromFile(const std::wstring& path, SprintConfig& out_config) {
     ClampConfig(cfg);
     out_config = cfg;
     return true;
+}
+
+bool SaveConfigToFile(const std::wstring& path, const SprintConfig& config) {
+    if (path.empty()) {
+        return false;
+    }
+    SprintConfig clamped = config;
+    ClampConfig(clamped);
+
+    std::ofstream out(std::filesystem::path(path), std::ios::binary | std::ios::trunc);
+    if (!out.is_open()) {
+        return false;
+    }
+
+    auto b = [](bool v) { return v ? "true" : "false"; };
+    out << "# LinkSprint - Configuracao do Mod de Corrida para Ship of Harkinian\n"
+        << "# Edite no menu Esc > Settings > Controls ou neste arquivo (hot_reload = true).\n\n"
+        << "[LinkSprint]\n"
+        << "# Ativa ou desativa o mod (true / false)\n"
+        << "enabled = " << b(clamped.enabled) << "\n\n"
+        << "# Tecla para correr (padrao: Shift).\n"
+        << "# Opcoes: Shift, LShift, RShift, Ctrl, LCtrl, RCtrl, Alt, LAlt, RAlt,\n"
+        << "#         Space, Tab, CapsLock, Mouse4, Mouse5, A-Z, 0-9, F1-F12 ou codigo hex (ex: 0x10)\n"
+        << "sprint_key = " << FormatVirtualKeyName(clamped.sprint_vk) << "\n\n"
+        << "# Modo da tecla: hold (segurar para correr) ou toggle (apertar para ligar/desligar)\n"
+        << "sprint_mode = " << (clamped.toggle_mode ? "toggle" : "hold") << "\n\n"
+        << "# Multiplicador de velocidade ao correr (1.0 = normal, 1.2 = +20%, 2.0 = dobro; faixa 0.5..5.0)\n"
+        << "speed_multiplier = " << std::fixed << std::setprecision(2) << clamped.speed_multiplier << "\n\n"
+        << "# Aumentar o campo de visao (FOV) enquanto corre (true / false)\n"
+        << "fov_enabled = " << b(clamped.fov_enabled) << "\n\n"
+        << "# Desativar aumento de FOV em cenas pre-renderizadas (lojas, casas, etc.) para nao distorcer o 3D\n"
+        << "disable_fov_in_prerendered = " << b(clamped.disable_fov_in_prerendered) << "\n\n"
+        << "# Quantos graus somar ao FOV base durante a corrida (faixa -30..60)\n"
+        << "fov_boost = " << std::setprecision(1) << clamped.fov_boost << "\n\n"
+        << "# Limite maximo de FOV total em graus (faixa 60..150)\n"
+        << "fov_max = " << std::setprecision(1) << clamped.fov_max << "\n\n"
+        << "# Suavizacao da transicao de FOV ao comecar (enter) e parar (exit) de correr (faixa 0.5..60.0)\n"
+        << "fov_enter_speed = " << std::setprecision(1) << clamped.fov_enter_speed << "\n"
+        << "fov_exit_speed = " << std::setprecision(1) << clamped.fov_exit_speed << "\n\n"
+        << "# Velocidade minima do Link para ativar corrida e FOV (evita efeito parado)\n"
+        << "min_move_speed = " << std::setprecision(2) << clamped.min_move_speed << "\n\n"
+        << "# Recarregar este arquivo automaticamente durante o jogo (true / false)\n"
+        << "hot_reload = " << b(clamped.hot_reload) << "\n\n"
+        << "# Gravar log de diagnostico em LinkSprint.log na pasta do jogo (true / false)\n"
+        << "log_to_file = " << b(clamped.log_to_file) << "\n";
+
+    return out.good();
 }
 
 bool MaybeHotReloadConfig(ConfigHotReloadState& state, SprintConfig& config, std::uint64_t qpc_freq) {
