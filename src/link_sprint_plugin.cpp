@@ -18,10 +18,16 @@
 
 namespace {
 
+struct ImVec2 {
+    float x;
+    float y;
+};
+
 using PlayerGetMovementSpeedAndYawFn =
     std::int32_t (*)(void* player, float* out_speed_target, std::int16_t* out_yaw_target, float speed_mode, void* play);
 using ViewApplyPerspectiveFn = std::int32_t (*)(void* view);
-using MenuDrawItemFn = void (*)(void* menu, void* widget, std::uint32_t width, std::int32_t search_mode);
+using MenuDrawItem3Fn = void (*)(void* menu, void* widget, std::int32_t color);
+using MenuDrawItem4Fn = void (*)(void* menu, void* widget, std::uint32_t width, std::int32_t color);
 
 using ImGuiCheckboxFn = bool (*)(const char* label, bool* v);
 using ImGuiSliderScalarFn = bool (*)(const char* label,
@@ -33,7 +39,7 @@ using ImGuiSliderScalarFn = bool (*)(const char* label,
                                      int flags);
 using ImGuiBeginComboFn = bool (*)(const char* label, const char* preview_value, int flags);
 using ImGuiEndComboFn = void (*)();
-using ImGuiSelectableFn = bool (*)(const char* label, bool selected, int flags, std::uint64_t size_imvec2);
+using ImGuiSelectableFn = bool (*)(const char* label, bool selected, int flags, const ImVec2& size);
 using ImGuiSeparatorTextFn = void (*)(const char* label);
 using ImGuiSpacingFn = void (*)();
 
@@ -57,7 +63,8 @@ link_sprint::InlineHookHandle g_view_hook{};
 link_sprint::InlineHookHandle g_menu_hook{};
 PlayerGetMovementSpeedAndYawFn g_orig_player_speed = nullptr;
 ViewApplyPerspectiveFn g_orig_view_apply = nullptr;
-MenuDrawItemFn g_orig_menu_draw_item = nullptr;
+MenuDrawItem3Fn g_orig_menu_draw_item_3 = nullptr;
+MenuDrawItem4Fn g_orig_menu_draw_item_4 = nullptr;
 ImGuiApi g_imgui{};
 
 std::uint64_t g_qpc_freq = 1;
@@ -224,7 +231,7 @@ void DrawLinkSprintEscMenuSection() {
     if (g_imgui.begin_combo("Tecla de Corrida##ls", cur_key.c_str(), 0)) {
         for (const auto& preset : kKeyPresets) {
             const bool is_sel = (g_config.sprint_vk == preset.vk);
-            if (g_imgui.selectable(preset.label, is_sel, 0, 0)) {
+            if (g_imgui.selectable(preset.label, is_sel, 0, ImVec2{0.0f, 0.0f})) {
                 g_config.sprint_vk = preset.vk;
                 changed = true;
             }
@@ -234,11 +241,11 @@ void DrawLinkSprintEscMenuSection() {
 
     const char* mode_preview = g_config.toggle_mode ? "Toggle (Alternar)" : "Hold (Segurar)";
     if (g_imgui.begin_combo("Modo de Corrida##ls", mode_preview, 0)) {
-        if (g_imgui.selectable("Hold (Segurar)", !g_config.toggle_mode, 0, 0)) {
+        if (g_imgui.selectable("Hold (Segurar)", !g_config.toggle_mode, 0, ImVec2{0.0f, 0.0f})) {
             g_config.toggle_mode = false;
             changed = true;
         }
-        if (g_imgui.selectable("Toggle (Alternar)", g_config.toggle_mode, 0, 0)) {
+        if (g_imgui.selectable("Toggle (Alternar)", g_config.toggle_mode, 0, ImVec2{0.0f, 0.0f})) {
             g_config.toggle_mode = true;
             changed = true;
         }
@@ -296,18 +303,26 @@ void DrawLinkSprintEscMenuSection() {
     }
 }
 
-void Hook_MenuDrawItem(void* menu, void* widget, std::uint32_t width, std::int32_t search_mode) {
-    g_orig_menu_draw_item(menu, widget, width, search_mode);
-
-    if (search_mode != 0 || !widget || !g_active_profile || !g_imgui.ready) {
+void OnAfterMenuDrawItem(void* widget) {
+    if (!widget || !g_active_profile || !g_imgui.ready) {
         return;
     }
 
     const char* cvar = *reinterpret_cast<const char* const*>(
         reinterpret_cast<const std::uint8_t*>(widget) + g_active_profile->widget_cvar_offset);
-    if (cvar && std::strcmp(cvar, "gSettings.Controls.RightStickAim") == 0) {
+    if (cvar && std::strcmp(cvar, "gSettings.ImGuiScale") == 0) {
         DrawLinkSprintEscMenuSection();
     }
+}
+
+void Hook_MenuDrawItem3(void* menu, void* widget, std::int32_t color) {
+    g_orig_menu_draw_item_3(menu, widget, color);
+    OnAfterMenuDrawItem(widget);
+}
+
+void Hook_MenuDrawItem4(void* menu, void* widget, std::uint32_t width, std::int32_t color) {
+    g_orig_menu_draw_item_4(menu, widget, width, color);
+    OnAfterMenuDrawItem(widget);
 }
 
 std::int32_t Hook_View_ApplyPerspective(void* view) {
@@ -457,15 +472,22 @@ extern "C" __declspec(dllexport) bool SohPluginInitialize(const SohPluginContext
 
         auto* menu_target = reinterpret_cast<void*>(
             pe.image_base + g_active_profile->menu_draw_item.rva);
+        void* menu_detour = g_active_profile->menu_draw_item_has_width
+                                ? reinterpret_cast<void*>(&Hook_MenuDrawItem4)
+                                : reinterpret_cast<void*>(&Hook_MenuDrawItem3);
         void* menu_trampoline = nullptr;
         if (link_sprint::InstallInlineHook(
                 menu_target,
                 g_active_profile->menu_draw_item.prologue,
                 g_active_profile->menu_draw_item.prologue_len,
-                reinterpret_cast<void*>(&Hook_MenuDrawItem),
+                menu_detour,
                 &menu_trampoline,
                 &g_menu_hook)) {
-            g_orig_menu_draw_item = reinterpret_cast<MenuDrawItemFn>(menu_trampoline);
+            if (g_active_profile->menu_draw_item_has_width) {
+                g_orig_menu_draw_item_4 = reinterpret_cast<MenuDrawItem4Fn>(menu_trampoline);
+            } else {
+                g_orig_menu_draw_item_3 = reinterpret_cast<MenuDrawItem3Fn>(menu_trampoline);
+            }
         } else {
             g_imgui.ready = false;
             LogLine(context->log, L"Aviso: hook de menu Esc indisponivel; usando apenas LinkSprint.ini.");
@@ -487,7 +509,8 @@ extern "C" __declspec(dllexport) void SohPluginShutdown() {
     link_sprint::RemoveInlineHook(g_menu_hook);
     link_sprint::RemoveInlineHook(g_view_hook);
     link_sprint::RemoveInlineHook(g_speed_hook);
-    g_orig_menu_draw_item = nullptr;
+    g_orig_menu_draw_item_3 = nullptr;
+    g_orig_menu_draw_item_4 = nullptr;
     g_orig_view_apply = nullptr;
     g_orig_player_speed = nullptr;
     g_imgui = {};

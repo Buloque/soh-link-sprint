@@ -40,6 +40,7 @@ struct BuildProfile {
     std::size_t view_fovy_offset = 0x20;
     std::size_t play_cur_room_mesh_header_offset = 0x20E58;
     std::size_t widget_cvar_offset = 0x20;
+    bool menu_draw_item_has_width = false;
     ImGuiAddresses imgui{};
 };
 

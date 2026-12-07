@@ -295,7 +295,7 @@ bool SaveConfigToFile(const std::wstring& path, const SprintConfig& config) {
 
     auto b = [](bool v) { return v ? "true" : "false"; };
     out << "# LinkSprint - Configuracao do Mod de Corrida para Ship of Harkinian\n"
-        << "# Edite no menu Esc > Settings > Controls ou neste arquivo (hot_reload = true).\n\n"
+        << "# Edite no menu Esc > Settings > General ou neste arquivo (hot_reload = true).\n\n"
         << "[LinkSprint]\n"
         << "# Ativa ou desativa o mod (true / false)\n"
         << "enabled = " << b(clamped.enabled) << "\n\n"
