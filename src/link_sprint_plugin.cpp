@@ -42,6 +42,7 @@ using ImGuiEndComboFn = void (*)();
 using ImGuiSelectableFn = bool (*)(const char* label, bool selected, int flags, const ImVec2& size);
 using ImGuiSeparatorTextFn = void (*)(const char* label);
 using ImGuiSpacingFn = void (*)();
+using ImGuiButtonFn = bool (*)(const char* label, const ImVec2& size);
 
 struct ImGuiApi {
     ImGuiCheckboxFn checkbox = nullptr;
@@ -51,6 +52,7 @@ struct ImGuiApi {
     ImGuiSelectableFn selectable = nullptr;
     ImGuiSeparatorTextFn separator_text = nullptr;
     ImGuiSpacingFn spacing = nullptr;
+    ImGuiButtonFn button = nullptr;
     bool ready = false;
 };
 
@@ -297,6 +299,11 @@ void DrawLinkSprintEscMenuSection() {
     changed |= g_imgui.checkbox("Recarregar INI Automatico##ls", &g_config.hot_reload);
     changed |= g_imgui.checkbox("Gravar Log em Arquivo##ls", &g_config.log_to_file);
 
+    if (g_imgui.button && g_imgui.button("Restaurar Padroes##ls", ImVec2{0.0f, 0.0f})) {
+        g_config = link_sprint::SprintConfig{};
+        changed = true;
+    }
+
     if (changed) {
         link_sprint::SaveConfigToFile(g_reload_state.path, g_config);
         SyncReloadTimestamp();
@@ -468,6 +475,7 @@ extern "C" __declspec(dllexport) bool SohPluginInitialize(const SohPluginContext
         g_imgui.separator_text =
             reinterpret_cast<ImGuiSeparatorTextFn>(pe.image_base + g_active_profile->imgui.separator_text);
         g_imgui.spacing = reinterpret_cast<ImGuiSpacingFn>(pe.image_base + g_active_profile->imgui.spacing);
+        g_imgui.button = reinterpret_cast<ImGuiButtonFn>(pe.image_base + g_active_profile->imgui.button);
         g_imgui.ready = true;
 
         auto* menu_target = reinterpret_cast<void*>(

@@ -28,6 +28,7 @@ struct ImGuiAddresses {
     std::uint32_t selectable = 0;
     std::uint32_t separator_text = 0;
     std::uint32_t spacing = 0;
+    std::uint32_t button = 0;
 };
 
 struct BuildProfile {
