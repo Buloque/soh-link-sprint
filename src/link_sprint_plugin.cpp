@@ -257,15 +257,23 @@ void Hook_Player_UpdateCommon(void* player, void* play, void* input) {
             g_was_rolling = false;
             g_roll_sprint_active = false;
         } else if (g_active_profile->player_action_roll_rva != 0 && g_image_base != 0) {
+            constexpr std::uint32_t kBtnA = 0x8000u;
+            const bool roll_btn_held =
+                (input != nullptr) && ((*reinterpret_cast<const std::uint32_t*>(input) & kBtnA) != 0);
             const std::uintptr_t action_fn = *reinterpret_cast<const std::uintptr_t*>(
                 reinterpret_cast<const std::uint8_t*>(player) + g_active_profile->player_action_func_offset);
             const bool is_rolling = (action_fn == g_image_base + g_active_profile->player_action_roll_rva);
             if (is_rolling) {
                 g_was_rolling = true;
-            } else if (g_was_rolling) {
-                g_was_rolling = false;
-                if (g_config.roll_then_sprint) {
-                    g_roll_sprint_active = true;
+            } else {
+                if (g_was_rolling) {
+                    g_was_rolling = false;
+                    if (g_config.roll_then_sprint) {
+                        g_roll_sprint_active = g_config.toggle_mode ? true : roll_btn_held;
+                    }
+                }
+                if (g_roll_sprint_active && !g_config.toggle_mode && !roll_btn_held) {
+                    g_roll_sprint_active = false;
                 }
             }
         }
