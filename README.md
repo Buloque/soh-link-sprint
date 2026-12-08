@@ -28,11 +28,11 @@ Uma única DLL (`50_LinkSprint.dll`) detecta automaticamente a versão do execut
 ## Instalar
 
 1. Instale primeiro o **[SoH Mod Loader](https://github.com/Buloque/soh-mod-loader/releases/latest)** (`version.dll` ao lado do `soh.exe`).
-2. Baixe o `LinkSprint-v1.0.0-win64.zip` na página de [Releases](https://github.com/Buloque/soh-link-sprint/releases/latest).
+2. Baixe o `LinkSprint-vX.Y.Z-win64.zip` mais recente na página de [Releases](https://github.com/Buloque/soh-link-sprint/releases/latest).
 3. O zip contém as pastas `plugins/` e `mods/`:
 
 ```text
-LinkSprint-v1.0.0-win64.zip
+LinkSprint-vX.Y.Z-win64.zip
 ├── plugins/
 │   └── 50_LinkSprint.dll
 ├── mods/
