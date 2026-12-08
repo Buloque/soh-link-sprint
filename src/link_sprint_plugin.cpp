@@ -25,6 +25,7 @@ struct ImVec2 {
 
 using PlayerGetMovementSpeedAndYawFn =
     std::int32_t (*)(void* player, float* out_speed_target, std::int16_t* out_yaw_target, float speed_mode, void* play);
+using PlayerUpdateCommonFn = void (*)(void* player, void* play, void* input);
 using ViewApplyPerspectiveFn = std::int32_t (*)(void* view);
 using MenuDrawItem3Fn = void (*)(void* menu, void* widget, std::int32_t color);
 using MenuDrawItem4Fn = void (*)(void* menu, void* widget, std::uint32_t width, std::int32_t color);
@@ -63,7 +64,9 @@ const link_sprint::BuildProfile* g_active_profile = nullptr;
 link_sprint::InlineHookHandle g_speed_hook{};
 link_sprint::InlineHookHandle g_view_hook{};
 link_sprint::InlineHookHandle g_menu_hook{};
+link_sprint::InlineHookHandle g_player_update_hook{};
 PlayerGetMovementSpeedAndYawFn g_orig_player_speed = nullptr;
+PlayerUpdateCommonFn g_orig_player_update_common = nullptr;
 ViewApplyPerspectiveFn g_orig_view_apply = nullptr;
 MenuDrawItem3Fn g_orig_menu_draw_item_3 = nullptr;
 MenuDrawItem4Fn g_orig_menu_draw_item_4 = nullptr;
@@ -74,6 +77,7 @@ std::uint64_t g_last_player_tick_qpc = 0;
 std::uint64_t g_last_view_tick_qpc = 0;
 
 bool g_sprinting_now = false;
+bool g_epona_running_now = false;
 bool g_in_prerendered_room = false;
 bool g_toggle_latched = false;
 bool g_prev_key_down = false;
@@ -146,6 +150,35 @@ bool IsPrerenderedRoom(const void* play) {
         return false;
     }
     return *mesh_header == 1;
+}
+
+void Hook_Player_UpdateCommon(void* player, void* play, void* input) {
+    g_orig_player_update_common(player, play, input);
+
+    const std::uint64_t now = NowQpc();
+    g_last_player_tick_qpc = now;
+    g_in_prerendered_room = IsPrerenderedRoom(play);
+
+    if (link_sprint::MaybeHotReloadConfig(g_reload_state, g_config, g_qpc_freq)) {
+        LogLine(nullptr, L"Configuracao recarregada de LinkSprint.ini");
+    }
+
+    bool epona_running = false;
+    if (player && g_active_profile) {
+        const auto* ride_actor = *reinterpret_cast<const std::uint8_t* const*>(
+            reinterpret_cast<const std::uint8_t*>(player) + g_active_profile->player_ride_actor_offset);
+        if (ride_actor) {
+            constexpr std::int16_t kActorEnHorseId = 0x0014;
+            const std::int16_t actor_id = *reinterpret_cast<const std::int16_t*>(ride_actor);
+            if (actor_id == kActorEnHorseId) {
+                const float horse_speed = *reinterpret_cast<const float*>(
+                    ride_actor + g_active_profile->actor_speed_xz_offset);
+                epona_running = (std::fabs(horse_speed) >= g_config.epona_min_speed);
+                g_sprinting_now = false;
+            }
+        }
+    }
+    g_epona_running_now = epona_running;
 }
 
 std::int32_t Hook_Player_GetMovementSpeedAndYaw(void* player,
@@ -296,6 +329,20 @@ void DrawLinkSprintEscMenuSection() {
                                          &g_config.min_move_speed, &min_v, &max_v, "%.2f", 0);
     }
 
+    changed |= g_imgui.checkbox("FOV Dinamico na Epona##ls", &g_config.epona_fov_enabled);
+    {
+        const float min_v = -30.0f;
+        const float max_v = 60.0f;
+        changed |= g_imgui.slider_scalar("Aumento de FOV (Epona)##ls", kImGuiDataTypeFloat,
+                                         &g_config.epona_fov_boost, &min_v, &max_v, "%.1f deg", 0);
+    }
+    {
+        const float min_v = 0.5f;
+        const float max_v = 15.0f;
+        changed |= g_imgui.slider_scalar("Velocidade Minima (Epona)##ls", kImGuiDataTypeFloat,
+                                         &g_config.epona_min_speed, &min_v, &max_v, "%.1f", 0);
+    }
+
     changed |= g_imgui.checkbox("Recarregar INI Automatico##ls", &g_config.hot_reload);
     changed |= g_imgui.checkbox("Gravar Log em Arquivo##ls", &g_config.log_to_file);
 
@@ -351,8 +398,17 @@ std::int32_t Hook_View_ApplyPerspective(void* view) {
         return g_orig_view_apply(view);
     }
 
-    const bool want_fov = g_config.enabled && g_config.fov_enabled && player_recently_active && g_sprinting_now;
-    const float target_offset = want_fov ? g_config.fov_boost : 0.0f;
+    bool want_fov = false;
+    float target_offset = 0.0f;
+    if (g_config.enabled && player_recently_active) {
+        if (g_config.epona_fov_enabled && g_epona_running_now) {
+            want_fov = true;
+            target_offset = g_config.epona_fov_boost;
+        } else if (g_config.fov_enabled && g_sprinting_now) {
+            want_fov = true;
+            target_offset = g_config.fov_boost;
+        }
+    }
     const float rate = want_fov ? g_config.fov_enter_speed : g_config.fov_exit_speed;
 
     if (dt > 0.0f) {
@@ -463,6 +519,23 @@ extern "C" __declspec(dllexport) bool SohPluginInitialize(const SohPluginContext
     }
     g_orig_view_apply = reinterpret_cast<ViewApplyPerspectiveFn>(view_trampoline);
 
+    if (g_active_profile->player_update_common.rva != 0) {
+        auto* update_target = reinterpret_cast<void*>(
+            pe.image_base + g_active_profile->player_update_common.rva);
+        void* update_trampoline = nullptr;
+        if (link_sprint::InstallInlineHook(
+                update_target,
+                g_active_profile->player_update_common.prologue,
+                g_active_profile->player_update_common.prologue_len,
+                reinterpret_cast<void*>(&Hook_Player_UpdateCommon),
+                &update_trampoline,
+                &g_player_update_hook)) {
+            g_orig_player_update_common = reinterpret_cast<PlayerUpdateCommonFn>(update_trampoline);
+        } else {
+            LogLine(context->log, L"Aviso: hook de Epona (Player_UpdateCommon) indisponivel.");
+        }
+    }
+
     if (g_active_profile->menu_draw_item.rva != 0 && g_active_profile->imgui.checkbox != 0) {
         g_imgui.checkbox = reinterpret_cast<ImGuiCheckboxFn>(pe.image_base + g_active_profile->imgui.checkbox);
         g_imgui.slider_scalar =
@@ -515,10 +588,12 @@ extern "C" __declspec(dllexport) bool SohPluginInitialize(const SohPluginContext
 
 extern "C" __declspec(dllexport) void SohPluginShutdown() {
     link_sprint::RemoveInlineHook(g_menu_hook);
+    link_sprint::RemoveInlineHook(g_player_update_hook);
     link_sprint::RemoveInlineHook(g_view_hook);
     link_sprint::RemoveInlineHook(g_speed_hook);
     g_orig_menu_draw_item_3 = nullptr;
     g_orig_menu_draw_item_4 = nullptr;
+    g_orig_player_update_common = nullptr;
     g_orig_view_apply = nullptr;
     g_orig_player_speed = nullptr;
     g_imgui = {};

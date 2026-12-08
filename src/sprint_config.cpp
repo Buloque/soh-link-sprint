@@ -56,6 +56,8 @@ void ClampConfig(SprintConfig& cfg) {
     cfg.fov_enter_speed = std::clamp(cfg.fov_enter_speed, 0.5f, 60.0f);
     cfg.fov_exit_speed = std::clamp(cfg.fov_exit_speed, 0.5f, 60.0f);
     cfg.min_move_speed = std::clamp(cfg.min_move_speed, 0.0f, 10.0f);
+    cfg.epona_fov_boost = std::clamp(cfg.epona_fov_boost, -30.0f, 60.0f);
+    cfg.epona_min_speed = std::clamp(cfg.epona_min_speed, 0.5f, 15.0f);
 }
 
 const char* kDefaultIniContent =
@@ -95,6 +97,15 @@ fov_exit_speed = 8.0
 
 # Velocidade minima do Link para ativar corrida/FOV (evita efeito parado)
 min_move_speed = 0.5
+
+# Aumentar o campo de visao (FOV) ao correr montado na Epona (true / false)
+epona_fov_enabled = true
+
+# Quantos graus somar ao FOV base enquanto galopa/corre com a Epona (faixa -30..60)
+epona_fov_boost = 15.0
+
+# Velocidade minima da Epona para ativar o aumento de FOV (faixa 0.5..15.0)
+epona_min_speed = 5.0
 
 # Recarregar este arquivo automaticamente durante o jogo (true / false)
 hot_reload = true
@@ -269,6 +280,12 @@ bool LoadConfigFromFile(const std::wstring& path, SprintConfig& out_config) {
             cfg.fov_exit_speed = ParseFloat(val, cfg.fov_exit_speed, 0.5f, 60.0f);
         } else if (key == "min_move_speed") {
             cfg.min_move_speed = ParseFloat(val, cfg.min_move_speed, 0.0f, 10.0f);
+        } else if (key == "epona_fov_enabled") {
+            cfg.epona_fov_enabled = ParseBool(val, cfg.epona_fov_enabled);
+        } else if (key == "epona_fov_boost") {
+            cfg.epona_fov_boost = ParseFloat(val, cfg.epona_fov_boost, -30.0f, 60.0f);
+        } else if (key == "epona_min_speed") {
+            cfg.epona_min_speed = ParseFloat(val, cfg.epona_min_speed, 0.5f, 15.0f);
         } else if (key == "hot_reload") {
             cfg.hot_reload = ParseBool(val, cfg.hot_reload);
         } else if (key == "log_to_file") {
@@ -320,6 +337,12 @@ bool SaveConfigToFile(const std::wstring& path, const SprintConfig& config) {
         << "fov_exit_speed = " << std::setprecision(1) << clamped.fov_exit_speed << "\n\n"
         << "# Velocidade minima do Link para ativar corrida e FOV (evita efeito parado)\n"
         << "min_move_speed = " << std::setprecision(2) << clamped.min_move_speed << "\n\n"
+        << "# Aumentar o campo de visao (FOV) ao correr montado na Epona (true / false)\n"
+        << "epona_fov_enabled = " << b(clamped.epona_fov_enabled) << "\n\n"
+        << "# Quantos graus somar ao FOV base enquanto galopa/corre com a Epona (faixa -30..60)\n"
+        << "epona_fov_boost = " << std::setprecision(1) << clamped.epona_fov_boost << "\n\n"
+        << "# Velocidade minima da Epona para ativar o aumento de FOV (faixa 0.5..15.0)\n"
+        << "epona_min_speed = " << std::setprecision(1) << clamped.epona_min_speed << "\n\n"
         << "# Recarregar este arquivo automaticamente durante o jogo (true / false)\n"
         << "hot_reload = " << b(clamped.hot_reload) << "\n\n"
         << "# Gravar log de diagnostico em LinkSprint.log na pasta do jogo (true / false)\n"

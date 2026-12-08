@@ -16,7 +16,7 @@ struct ModulePeInfo {
 
 struct HookTargetSpec {
     std::uint32_t rva = 0;
-    std::uint8_t prologue[16]{};
+    std::uint8_t prologue[24]{};
     std::size_t prologue_len = 0;
 };
 
@@ -38,9 +38,12 @@ struct BuildProfile {
     HookTargetSpec player_get_movement_speed_and_yaw{};
     HookTargetSpec view_apply_perspective{};
     HookTargetSpec menu_draw_item{};
+    HookTargetSpec player_update_common{};
     std::size_t view_fovy_offset = 0x20;
     std::size_t play_cur_room_mesh_header_offset = 0x20E58;
     std::size_t widget_cvar_offset = 0x20;
+    std::size_t player_ride_actor_offset = 0x510;
+    std::size_t actor_speed_xz_offset = 0x68;
     bool menu_draw_item_has_width = false;
     ImGuiAddresses imgui{};
 };

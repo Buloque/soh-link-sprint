@@ -20,7 +20,7 @@ Uma única DLL (`50_LinkSprint.dll`) detecta automaticamente a versão do execut
 
 - **Corrida customizável** (padrão: segurar **Shift**; suporta modo `hold` ou `toggle` e qualquer tecla/botão do mouse).
 - **Aumento de velocidade** configurável (`speed_multiplier = 1.2` por padrão).
-- **FOV dinâmico** ao correr com transição suave de entrada/saída (`fov_boost`, `fov_max`, `fov_enter_speed`, `fov_exit_speed`).
+- **FOV dinâmico** ao correr a pé ou montado na **Epona**, com transição suave de entrada/saída (`fov_boost`, `epona_fov_boost`, `fov_max`, `fov_enter_speed`, `fov_exit_speed`).
 - **Proteção para cenas pré-renderizadas** (`disable_fov_in_prerendered = true`): desativa o aumento de FOV automaticamente em lojas, casas e fundos 2D para não distorcer o 3D, mantendo a corrida ativa.
 - **Menu Esc integrado**: todas as opções ficam disponíveis diretamente em **Esc > Settings > General > LinkSprint** e são salvas automaticamente no `LinkSprint.ini`.
 - **Hot-reload**: edite `LinkSprint.ini` com o jogo aberto e as mudanças aplicam em ~0,5s.
@@ -45,7 +45,7 @@ LinkSprint-vX.Y.Z-win64.zip
    - **Recomendado (`plugins/`):** copie `plugins\50_LinkSprint.dll` para a pasta `plugins\` do jogo.
    - **Alternativa (`mods/`):** copie `mods\50_LinkSprint.zip` para a pasta `mods\` do jogo.
 5. *(Opcional)* Copie `LinkSprint.ini` para a pasta onde fica o `soh.exe`. Se não copiar, o mod cria o `LinkSprint.ini` padrão automaticamente na primeira execução.
-6. Abra o `soh.exe` normalmente. No menu do jogo (`Esc`), `Settings > General > About` exibe `LinkSprint` na lista de mods carregados.
+6. Abra o `soh.exe` normalmente. No menu do jogo (`Esc`), `Settings > General > About` exibe `LinkSprint` na lista de mods carregados. Quem desenha a lista é o SoH Mod Loader 1.1.0 ou mais recente.
 
 ## Customização (Menu Esc ou `LinkSprint.ini`)
 
@@ -64,6 +64,9 @@ Você pode ajustar todas as opções diretamente dentro do jogo em **Esc > Setti
 | `fov_enter_speed` | `10.0` | Velocidade da transição do FOV ao começar a correr. |
 | `fov_exit_speed` | `8.0` | Velocidade da transição do FOV ao parar de correr. |
 | `min_move_speed` | `0.5` | Velocidade mínima do Link para ativar corrida e FOV. |
+| `epona_fov_enabled` | `true` | Ativa ou desativa o aumento de FOV ao correr montado na Epona. |
+| `epona_fov_boost` | `15.0` | Quantos graus somar ao FOV base ao galopar/correr com a Epona (`-30.0` a `60.0`). |
+| `epona_min_speed` | `5.0` | Velocidade mínima da Epona para ativar o aumento de FOV (`0.5` a `15.0`). |
 | `hot_reload` | `true` | Recarrega o `LinkSprint.ini` automaticamente sem reiniciar o jogo. |
 | `log_to_file` | `false` | Grava diagnósticos em `LinkSprint.log` na pasta do jogo. |
 

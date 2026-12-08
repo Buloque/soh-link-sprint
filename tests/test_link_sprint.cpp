@@ -146,6 +146,9 @@ void TestConfig() {
     Check(cfg.fov_enabled && cfg.disable_fov_in_prerendered && std::fabs(cfg.fov_boost - 15.0f) < 0.001f,
           "Default fov_boost=15.0 and disable_fov_in_prerendered=true");
     Check(!cfg.log_to_file, "Default log_to_file=false");
+    Check(cfg.epona_fov_enabled && std::fabs(cfg.epona_fov_boost - 15.0f) < 0.001f &&
+              std::fabs(cfg.epona_min_speed - 5.0f) < 0.001f,
+          "Default Epona FOV settings");
 
     {
         std::ofstream out(tmp_ini, std::ios::trunc);
@@ -156,6 +159,9 @@ void TestConfig() {
             << "speed_multiplier = 99.0\n"
             << "fov_boost = 22.5\n"
             << "disable_fov_in_prerendered = false\n"
+            << "epona_fov_enabled = false\n"
+            << "epona_fov_boost = 20.0\n"
+            << "epona_min_speed = 6.5\n"
             << "fov_max = 110.0\n";
     }
     Check(link_sprint::LoadConfigFromFile(tmp_ini.wstring(), cfg), "LoadConfigFromFile custom");
@@ -164,16 +170,24 @@ void TestConfig() {
     Check(std::fabs(cfg.speed_multiplier - 5.00f) < 0.001f, "Clamped speed_multiplier=5.00");
     Check(std::fabs(cfg.fov_boost - 22.5f) < 0.001f, "Custom fov_boost=22.5");
     Check(!cfg.disable_fov_in_prerendered, "Custom disable_fov_in_prerendered=false");
+    Check(!cfg.epona_fov_enabled && std::fabs(cfg.epona_fov_boost - 20.0f) < 0.001f &&
+              std::fabs(cfg.epona_min_speed - 6.5f) < 0.001f,
+          "Custom Epona FOV settings");
     Check(std::fabs(cfg.fov_max - 110.0f) < 0.001f, "Custom fov_max=110.0");
 
     cfg.speed_multiplier = 1.75f;
     cfg.sprint_vk = VK_XBUTTON2;
     cfg.log_to_file = true;
+    cfg.epona_fov_enabled = true;
+    cfg.epona_fov_boost = 25.0f;
+    cfg.epona_min_speed = 7.0f;
     Check(link_sprint::SaveConfigToFile(tmp_ini.wstring(), cfg), "SaveConfigToFile");
     link_sprint::SprintConfig roundtrip{};
     Check(link_sprint::LoadConfigFromFile(tmp_ini.wstring(), roundtrip), "LoadConfigFromFile after Save");
     Check(roundtrip.sprint_vk == VK_XBUTTON2 && std::fabs(roundtrip.speed_multiplier - 1.75f) < 0.001f &&
-              roundtrip.log_to_file,
+              roundtrip.log_to_file && roundtrip.epona_fov_enabled &&
+              std::fabs(roundtrip.epona_fov_boost - 25.0f) < 0.001f &&
+              std::fabs(roundtrip.epona_min_speed - 7.0f) < 0.001f,
           "SaveConfigToFile round-trip preserves settings");
 
     std::filesystem::remove(tmp_ini);
@@ -299,6 +313,15 @@ void TestReferenceBinary(const std::wstring& exe_path, const wchar_t* expected_n
                           profile->menu_draw_item.prologue,
                           profile->menu_draw_item.prologue_len) == 0,
           "MenuDrawItem prologue matches byte-for-byte");
+
+    std::size_t upd_off = 0;
+    Check(RvaToFileOffset(bytes, profile->player_update_common.rva, &upd_off),
+          "Resolve Player_UpdateCommon RVA");
+    Check(upd_off + profile->player_update_common.prologue_len <= bytes.size() &&
+              std::memcmp(bytes.data() + upd_off,
+                          profile->player_update_common.prologue,
+                          profile->player_update_common.prologue_len) == 0,
+          "Player_UpdateCommon prologue matches byte-for-byte");
 }
 
 } // namespace

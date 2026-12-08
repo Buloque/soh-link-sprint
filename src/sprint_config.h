@@ -19,6 +19,9 @@ struct SprintConfig {
     float fov_enter_speed = 10.0f;
     float fov_exit_speed = 8.0f;
     float min_move_speed = 0.5f;
+    bool epona_fov_enabled = true;
+    float epona_fov_boost = 15.0f;
+    float epona_min_speed = 5.0f;
     bool hot_reload = true;
     bool log_to_file = false;
 };
