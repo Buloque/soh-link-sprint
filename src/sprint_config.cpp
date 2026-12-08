@@ -67,10 +67,20 @@ R"(# LinkSprint - Configuracao do Mod de Corrida para Ship of Harkinian
 # Ativa ou desativa o mod (true / false)
 enabled = true
 
-# Tecla para correr (padrao: Shift).
+# Tecla para correr no teclado (padrao: Shift).
 # Opcoes: Shift, LShift, RShift, Ctrl, LCtrl, RCtrl, Alt, LAlt, RAlt,
 #         Space, Tab, CapsLock, Mouse4, Mouse5, A-Z, 0-9, F1-F12 ou codigo hex (ex: 0x10)
 sprint_key = Shift
+
+# Ativar corrida no controle (true / false)
+gamepad_sprint_enabled = true
+
+# Botao do controle para correr (padrao: X).
+# Opcoes: None, X, Y, A, B, LB, RB, LT, RT, L3, R3, Back, Start, DPadUp, DPadDown, DPadLeft, DPadRight
+gamepad_sprint_button = X
+
+# Rolar entao correr: apos rolar, o Link continua correndo enquanto voce se mover (true / false)
+roll_then_sprint = true
 
 # Modo da tecla: hold (segurar para correr) ou toggle (apertar para ligar/desligar)
 sprint_mode = hold
@@ -203,6 +213,52 @@ std::string FormatVirtualKeyName(int vk) {
     return out.str();
 }
 
+GamepadButton ParseGamepadButtonName(const std::string& text, GamepadButton fallback) {
+    const std::string k = ToLowerAscii(Trim(text));
+    if (k.empty()) return fallback;
+    if (k == "none" || k == "nenhum") return GamepadButton::None;
+    if (k == "x") return GamepadButton::X;
+    if (k == "y") return GamepadButton::Y;
+    if (k == "a") return GamepadButton::A;
+    if (k == "b") return GamepadButton::B;
+    if (k == "lb" || k == "l" || k == "l1") return GamepadButton::LB;
+    if (k == "rb" || k == "r" || k == "r1") return GamepadButton::RB;
+    if (k == "lt" || k == "l2") return GamepadButton::LT;
+    if (k == "rt" || k == "r2") return GamepadButton::RT;
+    if (k == "l3" || k == "ls") return GamepadButton::L3;
+    if (k == "r3" || k == "rs") return GamepadButton::R3;
+    if (k == "back" || k == "select" || k == "view") return GamepadButton::Back;
+    if (k == "start" || k == "menu") return GamepadButton::Start;
+    if (k == "dpadup" || k == "dpad_up") return GamepadButton::DPadUp;
+    if (k == "dpaddown" || k == "dpad_down") return GamepadButton::DPadDown;
+    if (k == "dpadleft" || k == "dpad_left") return GamepadButton::DPadLeft;
+    if (k == "dpadright" || k == "dpad_right") return GamepadButton::DPadRight;
+    return fallback;
+}
+
+std::string FormatGamepadButtonName(GamepadButton btn) {
+    switch (btn) {
+        case GamepadButton::None: return "None";
+        case GamepadButton::X: return "X";
+        case GamepadButton::Y: return "Y";
+        case GamepadButton::A: return "A";
+        case GamepadButton::B: return "B";
+        case GamepadButton::LB: return "LB";
+        case GamepadButton::RB: return "RB";
+        case GamepadButton::LT: return "LT";
+        case GamepadButton::RT: return "RT";
+        case GamepadButton::L3: return "L3";
+        case GamepadButton::R3: return "R3";
+        case GamepadButton::Back: return "Back";
+        case GamepadButton::Start: return "Start";
+        case GamepadButton::DPadUp: return "DPadUp";
+        case GamepadButton::DPadDown: return "DPadDown";
+        case GamepadButton::DPadLeft: return "DPadLeft";
+        case GamepadButton::DPadRight: return "DPadRight";
+        default: return "X";
+    }
+}
+
 bool WriteDefaultConfigIfMissing(const std::wstring& path) {
     if (path.empty()) {
         return false;
@@ -253,6 +309,12 @@ bool LoadConfigFromFile(const std::wstring& path, SprintConfig& out_config) {
             cfg.enabled = ParseBool(val, cfg.enabled);
         } else if (key == "sprint_key") {
             cfg.sprint_vk = ParseVirtualKeyName(val, cfg.sprint_vk);
+        } else if (key == "gamepad_sprint_enabled") {
+            cfg.gamepad_sprint_enabled = ParseBool(val, cfg.gamepad_sprint_enabled);
+        } else if (key == "gamepad_sprint_button") {
+            cfg.gamepad_sprint_button = ParseGamepadButtonName(val, cfg.gamepad_sprint_button);
+        } else if (key == "roll_then_sprint") {
+            cfg.roll_then_sprint = ParseBool(val, cfg.roll_then_sprint);
         } else if (key == "sprint_mode") {
             const std::string mode = ToLowerAscii(val);
             if (mode == "toggle") {
@@ -314,6 +376,13 @@ bool SaveConfigToFile(const std::wstring& path, const SprintConfig& config) {
         << "# Opcoes: Shift, LShift, RShift, Ctrl, LCtrl, RCtrl, Alt, LAlt, RAlt,\n"
         << "#         Space, Tab, CapsLock, Mouse4, Mouse5, A-Z, 0-9, F1-F12 ou codigo hex (ex: 0x10)\n"
         << "sprint_key = " << FormatVirtualKeyName(clamped.sprint_vk) << "\n\n"
+        << "# Ativar corrida no controle (true / false)\n"
+        << "gamepad_sprint_enabled = " << b(clamped.gamepad_sprint_enabled) << "\n\n"
+        << "# Botao do controle para correr (padrao: X).\n"
+        << "# Opcoes: None, X, Y, A, B, LB, RB, LT, RT, L3, R3, Back, Start, DPadUp, DPadDown, DPadLeft, DPadRight\n"
+        << "gamepad_sprint_button = " << FormatGamepadButtonName(clamped.gamepad_sprint_button) << "\n\n"
+        << "# Rolar entao correr: apos rolar, o Link continua correndo enquanto voce se mover (true / false)\n"
+        << "roll_then_sprint = " << b(clamped.roll_then_sprint) << "\n\n"
         << "# Modo da tecla: hold (segurar para correr) ou toggle (apertar para ligar/desligar)\n"
         << "sprint_mode = " << (clamped.toggle_mode ? "toggle" : "hold") << "\n\n"
         << "# Multiplicador de velocidade ao correr (1.0 = normal, 1.2 = +20%, 2.0 = dobro; faixa 0.5..5.0)\n"

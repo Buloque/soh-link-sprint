@@ -29,6 +29,8 @@ using PlayerUpdateCommonFn = void (*)(void* player, void* play, void* input);
 using ViewApplyPerspectiveFn = std::int32_t (*)(void* view);
 using MenuDrawItem3Fn = void (*)(void* menu, void* widget, std::int32_t color);
 using MenuDrawItem4Fn = void (*)(void* menu, void* widget, std::uint32_t width, std::int32_t color);
+using DrawButtonLineFn =
+    void (*)(void* editor, const char* button_name, std::uint8_t port, std::uint32_t bitmask, const void* color);
 
 using ImGuiCheckboxFn = bool (*)(const char* label, bool* v);
 using ImGuiSliderScalarFn = bool (*)(const char* label,
@@ -65,13 +67,16 @@ link_sprint::InlineHookHandle g_speed_hook{};
 link_sprint::InlineHookHandle g_view_hook{};
 link_sprint::InlineHookHandle g_menu_hook{};
 link_sprint::InlineHookHandle g_player_update_hook{};
+link_sprint::InlineHookHandle g_draw_button_line_hook{};
 PlayerGetMovementSpeedAndYawFn g_orig_player_speed = nullptr;
 PlayerUpdateCommonFn g_orig_player_update_common = nullptr;
 ViewApplyPerspectiveFn g_orig_view_apply = nullptr;
 MenuDrawItem3Fn g_orig_menu_draw_item_3 = nullptr;
 MenuDrawItem4Fn g_orig_menu_draw_item_4 = nullptr;
+DrawButtonLineFn g_orig_draw_button_line = nullptr;
 ImGuiApi g_imgui{};
 
+std::uintptr_t g_image_base = 0;
 std::uint64_t g_qpc_freq = 1;
 std::uint64_t g_last_player_tick_qpc = 0;
 std::uint64_t g_last_view_tick_qpc = 0;
@@ -79,9 +84,77 @@ std::uint64_t g_last_view_tick_qpc = 0;
 bool g_sprinting_now = false;
 bool g_epona_running_now = false;
 bool g_in_prerendered_room = false;
+bool g_was_rolling = false;
+bool g_roll_sprint_active = false;
 bool g_toggle_latched = false;
 bool g_prev_key_down = false;
 float g_current_fov_offset = 0.0f;
+
+struct RawXInputGamepad {
+    std::uint16_t buttons;
+    std::uint8_t left_trigger;
+    std::uint8_t right_trigger;
+    std::int16_t thumb_lx;
+    std::int16_t thumb_ly;
+    std::int16_t thumb_rx;
+    std::int16_t thumb_ry;
+};
+
+struct RawXInputState {
+    std::uint32_t packet_number;
+    RawXInputGamepad gamepad;
+};
+
+using XInputGetStateFn = std::uint32_t(WINAPI*)(std::uint32_t dwUserIndex, RawXInputState* pState);
+XInputGetStateFn g_xinput_get_state = nullptr;
+HMODULE g_xinput_module = nullptr;
+
+void InitXInput() {
+    if (g_xinput_get_state) {
+        return;
+    }
+    g_xinput_module = LoadLibraryW(L"xinput1_4.dll");
+    if (!g_xinput_module) {
+        g_xinput_module = LoadLibraryW(L"xinput9_1_0.dll");
+    }
+    if (g_xinput_module) {
+        g_xinput_get_state = reinterpret_cast<XInputGetStateFn>(
+            GetProcAddress(g_xinput_module, "XInputGetState"));
+    }
+}
+
+bool IsGamepadButtonPressed(link_sprint::GamepadButton button) {
+    if (!g_xinput_get_state || button == link_sprint::GamepadButton::None) {
+        return false;
+    }
+    for (std::uint32_t user = 0; user < 4; ++user) {
+        RawXInputState state{};
+        if (g_xinput_get_state(user, &state) != ERROR_SUCCESS) {
+            continue;
+        }
+        const std::uint16_t btns = state.gamepad.buttons;
+        switch (button) {
+            case link_sprint::GamepadButton::X: if (btns & 0x4000u) return true; break;
+            case link_sprint::GamepadButton::Y: if (btns & 0x8000u) return true; break;
+            case link_sprint::GamepadButton::A: if (btns & 0x1000u) return true; break;
+            case link_sprint::GamepadButton::B: if (btns & 0x2000u) return true; break;
+            case link_sprint::GamepadButton::LB: if (btns & 0x0100u) return true; break;
+            case link_sprint::GamepadButton::RB: if (btns & 0x0200u) return true; break;
+            case link_sprint::GamepadButton::LT: if (state.gamepad.left_trigger > 80) return true; break;
+            case link_sprint::GamepadButton::RT: if (state.gamepad.right_trigger > 80) return true; break;
+            case link_sprint::GamepadButton::L3: if (btns & 0x0040u) return true; break;
+            case link_sprint::GamepadButton::R3: if (btns & 0x0080u) return true; break;
+            case link_sprint::GamepadButton::Back: if (btns & 0x0020u) return true; break;
+            case link_sprint::GamepadButton::Start: if (btns & 0x0010u) return true; break;
+            case link_sprint::GamepadButton::DPadUp: if (btns & 0x0001u) return true; break;
+            case link_sprint::GamepadButton::DPadDown: if (btns & 0x0002u) return true; break;
+            case link_sprint::GamepadButton::DPadLeft: if (btns & 0x0004u) return true; break;
+            case link_sprint::GamepadButton::DPadRight: if (btns & 0x0008u) return true; break;
+            default: break;
+        }
+    }
+    return false;
+}
 
 std::wstring g_log_path;
 std::mutex g_log_mutex;
@@ -164,6 +237,7 @@ void Hook_Player_UpdateCommon(void* player, void* play, void* input) {
     }
 
     bool epona_running = false;
+    bool riding_horse = false;
     if (player && g_active_profile) {
         const auto* ride_actor = *reinterpret_cast<const std::uint8_t* const*>(
             reinterpret_cast<const std::uint8_t*>(player) + g_active_profile->player_ride_actor_offset);
@@ -171,11 +245,28 @@ void Hook_Player_UpdateCommon(void* player, void* play, void* input) {
             constexpr std::int16_t kActorEnHorseId = 0x0014;
             const std::int16_t actor_id = *reinterpret_cast<const std::int16_t*>(ride_actor);
             if (actor_id == kActorEnHorseId) {
+                riding_horse = true;
                 constexpr std::uint32_t kEnHorseBoostFlag = 0x1u;
                 const std::uint32_t horse_flags = *reinterpret_cast<const std::uint32_t*>(
                     ride_actor + g_active_profile->enhorse_state_flags_offset);
                 epona_running = (horse_flags & kEnHorseBoostFlag) != 0;
                 g_sprinting_now = false;
+            }
+        }
+        if (riding_horse) {
+            g_was_rolling = false;
+            g_roll_sprint_active = false;
+        } else if (g_active_profile->player_action_roll_rva != 0 && g_image_base != 0) {
+            const std::uintptr_t action_fn = *reinterpret_cast<const std::uintptr_t*>(
+                reinterpret_cast<const std::uint8_t*>(player) + g_active_profile->player_action_func_offset);
+            const bool is_rolling = (action_fn == g_image_base + g_active_profile->player_action_roll_rva);
+            if (is_rolling) {
+                g_was_rolling = true;
+            } else if (g_was_rolling) {
+                g_was_rolling = false;
+                if (g_config.roll_then_sprint) {
+                    g_roll_sprint_active = true;
+                }
             }
         }
     }
@@ -198,7 +289,10 @@ std::int32_t Hook_Player_GetMovementSpeedAndYaw(void* player,
     const std::int32_t ret = g_orig_player_speed(player, out_speed_target, out_yaw_target, speed_mode, play);
 
     const bool focused = IsGameWindowFocused();
-    const bool key_down = focused && ((GetAsyncKeyState(g_config.sprint_vk) & 0x8000) != 0);
+    const bool kb_down = focused && ((GetAsyncKeyState(g_config.sprint_vk) & 0x8000) != 0);
+    const bool pad_down =
+        focused && g_config.gamepad_sprint_enabled && IsGamepadButtonPressed(g_config.gamepad_sprint_button);
+    const bool key_down = kb_down || pad_down;
 
     if (g_config.toggle_mode) {
         if (key_down && !g_prev_key_down) {
@@ -212,11 +306,16 @@ std::int32_t Hook_Player_GetMovementSpeedAndYaw(void* player,
     const bool can_sprint = g_config.enabled && (ret != 0) && (out_speed_target != nullptr) &&
                             (*out_speed_target > g_config.min_move_speed);
 
-    if (!can_sprint && g_config.toggle_mode && (ret == 0 || !out_speed_target || *out_speed_target <= 0.05f)) {
-        g_toggle_latched = false;
+    if (!can_sprint) {
+        g_roll_sprint_active = false;
+        if (g_config.toggle_mode && (ret == 0 || !out_speed_target || *out_speed_target <= 0.05f)) {
+            g_toggle_latched = false;
+        }
+    } else if (!g_config.roll_then_sprint) {
+        g_roll_sprint_active = false;
     }
 
-    if (can_sprint && g_toggle_latched) {
+    if (can_sprint && (g_toggle_latched || g_roll_sprint_active)) {
         *out_speed_target *= g_config.speed_multiplier;
         g_sprinting_now = true;
     } else {
@@ -235,6 +334,46 @@ void SyncReloadTimestamp() {
         g_reload_state.last_write_time = attrs.ftLastWriteTime;
         g_reload_state.has_timestamp = true;
     }
+}
+
+bool DrawGamepadControlsWidgets() {
+    if (!g_imgui.ready) {
+        return false;
+    }
+    bool changed = false;
+
+    changed |= g_imgui.checkbox("Correr no Controle##ls", &g_config.gamepad_sprint_enabled);
+
+    struct GamepadPreset {
+        const char* label;
+        link_sprint::GamepadButton btn;
+    };
+    static constexpr GamepadPreset kGamepadPresets[] = {
+        {"None", link_sprint::GamepadButton::None},         {"X", link_sprint::GamepadButton::X},
+        {"Y", link_sprint::GamepadButton::Y},               {"A", link_sprint::GamepadButton::A},
+        {"B", link_sprint::GamepadButton::B},               {"LB", link_sprint::GamepadButton::LB},
+        {"RB", link_sprint::GamepadButton::RB},             {"LT", link_sprint::GamepadButton::LT},
+        {"RT", link_sprint::GamepadButton::RT},             {"L3", link_sprint::GamepadButton::L3},
+        {"R3", link_sprint::GamepadButton::R3},             {"Back", link_sprint::GamepadButton::Back},
+        {"Start", link_sprint::GamepadButton::Start},       {"DPadUp", link_sprint::GamepadButton::DPadUp},
+        {"DPadDown", link_sprint::GamepadButton::DPadDown}, {"DPadLeft", link_sprint::GamepadButton::DPadLeft},
+        {"DPadRight", link_sprint::GamepadButton::DPadRight},
+    };
+
+    const std::string cur_pad = link_sprint::FormatGamepadButtonName(g_config.gamepad_sprint_button);
+    if (g_imgui.begin_combo("Botao de Corrida (Controle)##ls", cur_pad.c_str(), 0)) {
+        for (const auto& preset : kGamepadPresets) {
+            const bool is_sel = (g_config.gamepad_sprint_button == preset.btn);
+            if (g_imgui.selectable(preset.label, is_sel, 0, ImVec2{0.0f, 0.0f})) {
+                g_config.gamepad_sprint_button = preset.btn;
+                changed = true;
+            }
+        }
+        g_imgui.end_combo();
+    }
+
+    changed |= g_imgui.checkbox("Rolar entao correr##ls", &g_config.roll_then_sprint);
+    return changed;
 }
 
 void DrawLinkSprintEscMenuSection() {
@@ -274,6 +413,8 @@ void DrawLinkSprintEscMenuSection() {
         }
         g_imgui.end_combo();
     }
+
+    changed |= DrawGamepadControlsWidgets();
 
     const char* mode_preview = g_config.toggle_mode ? "Toggle (Alternar)" : "Hold (Segurar)";
     if (g_imgui.begin_combo("Modo de Corrida##ls", mode_preview, 0)) {
@@ -374,6 +515,24 @@ void Hook_MenuDrawItem4(void* menu, void* widget, std::uint32_t width, std::int3
     OnAfterMenuDrawItem(widget);
 }
 
+void Hook_DrawButtonLine(void* editor,
+                         const char* button_name,
+                         std::uint8_t port,
+                         std::uint32_t bitmask,
+                         const void* color) {
+    g_orig_draw_button_line(editor, button_name, port, bitmask, color);
+
+    // BTN_CRIGHT == 0x0001 is the last button ("C ->") in Controls > Buttons (Port 1 == 0).
+    if (port == 0 && bitmask == 0x0001u && g_imgui.ready) {
+        g_imgui.spacing();
+        g_imgui.separator_text("LinkSprint (Corrida)");
+        if (DrawGamepadControlsWidgets()) {
+            link_sprint::SaveConfigToFile(g_reload_state.path, g_config);
+            SyncReloadTimestamp();
+        }
+    }
+}
+
 std::int32_t Hook_View_ApplyPerspective(void* view) {
     const std::uint64_t now = NowQpc();
     float dt = 0.0f;
@@ -471,6 +630,8 @@ extern "C" __declspec(dllexport) bool SohPluginInitialize(const SohPluginContext
         LogLine(context->log, L"Falha ao ler cabecalho PE de soh.exe.");
         return false;
     }
+    g_image_base = pe.image_base;
+    InitXInput();
 
     g_active_profile = link_sprint::FindMatchingProfile(pe.time_date_stamp, pe.size_of_image);
     if (!g_active_profile) {
@@ -570,6 +731,23 @@ extern "C" __declspec(dllexport) bool SohPluginInitialize(const SohPluginContext
         }
     }
 
+    if (g_active_profile->draw_button_line.rva != 0 && g_imgui.ready) {
+        auto* btn_target = reinterpret_cast<void*>(
+            pe.image_base + g_active_profile->draw_button_line.rva);
+        void* btn_trampoline = nullptr;
+        if (link_sprint::InstallInlineHook(
+                btn_target,
+                g_active_profile->draw_button_line.prologue,
+                g_active_profile->draw_button_line.prologue_len,
+                reinterpret_cast<void*>(&Hook_DrawButtonLine),
+                &btn_trampoline,
+                &g_draw_button_line_hook)) {
+            g_orig_draw_button_line = reinterpret_cast<DrawButtonLineFn>(btn_trampoline);
+        } else {
+            LogLine(context->log, L"Aviso: hook de Controls > Buttons indisponivel.");
+        }
+    }
+
     RegisterLoadedModName(L"LinkSprint");
 
     std::wostringstream ok_msg;
@@ -582,10 +760,12 @@ extern "C" __declspec(dllexport) bool SohPluginInitialize(const SohPluginContext
 }
 
 extern "C" __declspec(dllexport) void SohPluginShutdown() {
+    link_sprint::RemoveInlineHook(g_draw_button_line_hook);
     link_sprint::RemoveInlineHook(g_menu_hook);
     link_sprint::RemoveInlineHook(g_player_update_hook);
     link_sprint::RemoveInlineHook(g_view_hook);
     link_sprint::RemoveInlineHook(g_speed_hook);
+    g_orig_draw_button_line = nullptr;
     g_orig_menu_draw_item_3 = nullptr;
     g_orig_menu_draw_item_4 = nullptr;
     g_orig_player_update_common = nullptr;
@@ -593,4 +773,10 @@ extern "C" __declspec(dllexport) void SohPluginShutdown() {
     g_orig_player_speed = nullptr;
     g_imgui = {};
     g_active_profile = nullptr;
+    g_image_base = 0;
+    if (g_xinput_module) {
+        FreeLibrary(g_xinput_module);
+        g_xinput_module = nullptr;
+        g_xinput_get_state = nullptr;
+    }
 }

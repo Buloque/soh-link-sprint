@@ -39,11 +39,14 @@ struct BuildProfile {
     HookTargetSpec view_apply_perspective{};
     HookTargetSpec menu_draw_item{};
     HookTargetSpec player_update_common{};
+    HookTargetSpec draw_button_line{};
     std::size_t view_fovy_offset = 0x20;
     std::size_t play_cur_room_mesh_header_offset = 0x20E58;
     std::size_t widget_cvar_offset = 0x20;
     std::size_t player_ride_actor_offset = 0x510;
     std::size_t enhorse_state_flags_offset = 0x268;
+    std::size_t player_action_func_offset = 0x7E0;
+    std::uint32_t player_action_roll_rva = 0;
     bool menu_draw_item_has_width = false;
     ImGuiAddresses imgui{};
 };

@@ -134,6 +134,16 @@ void TestConfig() {
     Check(link_sprint::FormatVirtualKeyName(VK_XBUTTON1) == "Mouse4", "FormatVirtualKeyName(VK_XBUTTON1)");
     Check(link_sprint::FormatVirtualKeyName(VK_F5) == "F5", "FormatVirtualKeyName(VK_F5)");
     Check(link_sprint::FormatVirtualKeyName('E') == "E", "FormatVirtualKeyName('E')");
+    Check(link_sprint::ParseGamepadButtonName("X", link_sprint::GamepadButton::None) ==
+              link_sprint::GamepadButton::X,
+          "ParseGamepadButtonName(X)");
+    Check(link_sprint::ParseGamepadButtonName("lb", link_sprint::GamepadButton::None) ==
+              link_sprint::GamepadButton::LB,
+          "ParseGamepadButtonName(lb)");
+    Check(link_sprint::FormatGamepadButtonName(link_sprint::GamepadButton::X) == "X",
+          "FormatGamepadButtonName(X)");
+    Check(link_sprint::FormatGamepadButtonName(link_sprint::GamepadButton::RT) == "RT",
+          "FormatGamepadButtonName(RT)");
 
     const std::filesystem::path tmp_ini = std::filesystem::temp_directory_path() / "LinkSprint_test.ini";
     std::filesystem::remove(tmp_ini);
@@ -142,6 +152,9 @@ void TestConfig() {
     link_sprint::SprintConfig cfg{};
     Check(link_sprint::LoadConfigFromFile(tmp_ini.wstring(), cfg), "LoadConfigFromFile default");
     Check(cfg.enabled && cfg.sprint_vk == VK_SHIFT && !cfg.toggle_mode, "Default sprint_vk=VK_SHIFT hold");
+    Check(cfg.gamepad_sprint_enabled && cfg.gamepad_sprint_button == link_sprint::GamepadButton::X &&
+              cfg.roll_then_sprint,
+          "Default gamepad X + roll_then_sprint=true");
     Check(std::fabs(cfg.speed_multiplier - 1.20f) < 0.001f, "Default speed_multiplier=1.20");
     Check(cfg.fov_enabled && cfg.disable_fov_in_prerendered && std::fabs(cfg.fov_boost - 15.0f) < 0.001f,
           "Default fov_boost=15.0 and disable_fov_in_prerendered=true");
@@ -154,6 +167,9 @@ void TestConfig() {
         out << "[LinkSprint]\n"
             << "enabled = true\n"
             << "sprint_key = LShift\n"
+            << "gamepad_sprint_enabled = false\n"
+            << "gamepad_sprint_button = LB\n"
+            << "roll_then_sprint = false\n"
             << "sprint_mode = toggle\n"
             << "speed_multiplier = 99.0\n"
             << "fov_boost = 22.5\n"
@@ -164,6 +180,9 @@ void TestConfig() {
     }
     Check(link_sprint::LoadConfigFromFile(tmp_ini.wstring(), cfg), "LoadConfigFromFile custom");
     Check(cfg.sprint_vk == VK_LSHIFT, "Custom sprint_key=LShift");
+    Check(!cfg.gamepad_sprint_enabled && cfg.gamepad_sprint_button == link_sprint::GamepadButton::LB &&
+              !cfg.roll_then_sprint,
+          "Custom gamepad + roll_then_sprint settings");
     Check(cfg.toggle_mode, "Custom sprint_mode=toggle");
     Check(std::fabs(cfg.speed_multiplier - 5.00f) < 0.001f, "Clamped speed_multiplier=5.00");
     Check(std::fabs(cfg.fov_boost - 22.5f) < 0.001f, "Custom fov_boost=22.5");
@@ -177,12 +196,18 @@ void TestConfig() {
     cfg.log_to_file = true;
     cfg.epona_fov_enabled = true;
     cfg.epona_fov_boost = 25.0f;
+    cfg.gamepad_sprint_enabled = true;
+    cfg.gamepad_sprint_button = link_sprint::GamepadButton::RB;
+    cfg.roll_then_sprint = true;
     Check(link_sprint::SaveConfigToFile(tmp_ini.wstring(), cfg), "SaveConfigToFile");
     link_sprint::SprintConfig roundtrip{};
     Check(link_sprint::LoadConfigFromFile(tmp_ini.wstring(), roundtrip), "LoadConfigFromFile after Save");
     Check(roundtrip.sprint_vk == VK_XBUTTON2 && std::fabs(roundtrip.speed_multiplier - 1.75f) < 0.001f &&
               roundtrip.log_to_file && roundtrip.epona_fov_enabled &&
-              std::fabs(roundtrip.epona_fov_boost - 25.0f) < 0.001f,
+              std::fabs(roundtrip.epona_fov_boost - 25.0f) < 0.001f &&
+              roundtrip.gamepad_sprint_enabled &&
+              roundtrip.gamepad_sprint_button == link_sprint::GamepadButton::RB &&
+              roundtrip.roll_then_sprint,
           "SaveConfigToFile round-trip preserves settings");
 
     std::filesystem::remove(tmp_ini);
@@ -317,6 +342,15 @@ void TestReferenceBinary(const std::wstring& exe_path, const wchar_t* expected_n
                           profile->player_update_common.prologue,
                           profile->player_update_common.prologue_len) == 0,
           "Player_UpdateCommon prologue matches byte-for-byte");
+
+    std::size_t btn_off = 0;
+    Check(RvaToFileOffset(bytes, profile->draw_button_line.rva, &btn_off),
+          "Resolve DrawButtonLine RVA");
+    Check(btn_off + profile->draw_button_line.prologue_len <= bytes.size() &&
+              std::memcmp(bytes.data() + btn_off,
+                          profile->draw_button_line.prologue,
+                          profile->draw_button_line.prologue_len) == 0,
+          "DrawButtonLine prologue matches byte-for-byte");
 }
 
 } // namespace

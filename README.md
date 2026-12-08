@@ -18,7 +18,9 @@ Uma única DLL (`50_LinkSprint.dll`) detecta automaticamente a versão do execut
 
 ## Recursos
 
-- **Corrida customizável** (padrão: segurar **Shift**; suporta modo `hold` ou `toggle` e qualquer tecla/botão do mouse).
+- **Corrida no teclado e no controle** (padrão: **Shift** no teclado e **X** no controle; suporta modo `hold` ou `toggle` e botão customizável).
+- **Rolar então correr** (`roll_then_sprint = true` por padrão): ao pressionar o botão de rolar, assim que a rolagem termina o Link começa a correr automaticamente enquanto você continuar se movendo.
+- **Integrado em `Controls > Buttons` e `Settings > General`**: configure o botão do controle direto em **Controls > Buttons > LinkSprint (Corrida)** e todas as opções em **Esc > Settings > General > LinkSprint** (salvas automaticamente no `LinkSprint.ini`).
 - **Aumento de velocidade** configurável (`speed_multiplier = 1.2` por padrão).
 - **FOV dinâmico** ao correr a pé ou ao usar o **dash/cenourinhas da Epona**, com transição suave de entrada/saída (`fov_boost`, `epona_fov_boost`, `fov_max`, `fov_enter_speed`, `fov_exit_speed`).
 - **Proteção para cenas pré-renderizadas** (`disable_fov_in_prerendered = true`): desativa o aumento de FOV automaticamente em lojas, casas e fundos 2D para não distorcer o 3D, mantendo a corrida ativa.
@@ -54,7 +56,10 @@ Você pode ajustar todas as opções diretamente dentro do jogo em **Esc > Setti
 | Opção | Padrão | Descrição |
 | --- | --- | --- |
 | `enabled` | `true` | Ativa ou desativa o mod. |
-| `sprint_key` | `Shift` | Tecla para correr (`Shift`, `LShift`, `RShift`, `Ctrl`, `Alt`, `Space`, `Tab`, `CapsLock`, `Mouse4`, `Mouse5`, `A`-`Z`, `0`-`9`, `F1`-`F12`, ou código hex `0x10`). |
+| `sprint_key` | `Shift` | Tecla para correr no teclado (`Shift`, `LShift`, `RShift`, `Ctrl`, `Alt`, `Space`, `Tab`, `CapsLock`, `Mouse4`, `Mouse5`, `A`-`Z`, `0`-`9`, `F1`-`F12`, ou código hex `0x10`). |
+| `gamepad_sprint_enabled` | `true` | Ativa ou desativa a corrida pelo controle. |
+| `gamepad_sprint_button` | `X` | Botão do controle para correr (`None`, `X`, `Y`, `A`, `B`, `LB`, `RB`, `LT`, `RT`, `L3`, `R3`, `Back`, `Start`, `DPadUp`, `DPadDown`, `DPadLeft`, `DPadRight`). |
+| `roll_then_sprint` | `true` | **Rolar então correr**: após terminar de rolar, o Link continua correndo enquanto você se mover. |
 | `sprint_mode` | `hold` | `hold` (segurar para correr) ou `toggle` (apertar para ligar/desligar). |
 | `speed_multiplier` | `1.2` | Multiplicador de velocidade ao correr (`0.50` a `5.00`). |
 | `fov_enabled` | `true` | Ativa ou desativa o aumento de FOV ao correr. |
