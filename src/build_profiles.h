@@ -43,7 +43,7 @@ struct BuildProfile {
     std::size_t play_cur_room_mesh_header_offset = 0x20E58;
     std::size_t widget_cvar_offset = 0x20;
     std::size_t player_ride_actor_offset = 0x510;
-    std::size_t actor_speed_xz_offset = 0x68;
+    std::size_t enhorse_state_flags_offset = 0x268;
     bool menu_draw_item_has_width = false;
     ImGuiAddresses imgui{};
 };

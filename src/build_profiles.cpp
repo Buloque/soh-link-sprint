@@ -34,7 +34,7 @@ constexpr BuildProfile kBuildProfiles[] = {
         0x20E58,
         0x20,
         0x510,
-        0x68,
+        0x268,
         false,
         {
             0x00FFE540u,
@@ -75,7 +75,7 @@ constexpr BuildProfile kBuildProfiles[] = {
         0x20E58,
         0x20,
         0x520,
-        0x68,
+        0x268,
         true,
         {
             0x017D5260u,

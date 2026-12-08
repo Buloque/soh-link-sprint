@@ -171,9 +171,10 @@ void Hook_Player_UpdateCommon(void* player, void* play, void* input) {
             constexpr std::int16_t kActorEnHorseId = 0x0014;
             const std::int16_t actor_id = *reinterpret_cast<const std::int16_t*>(ride_actor);
             if (actor_id == kActorEnHorseId) {
-                const float horse_speed = *reinterpret_cast<const float*>(
-                    ride_actor + g_active_profile->actor_speed_xz_offset);
-                epona_running = (std::fabs(horse_speed) >= g_config.epona_min_speed);
+                constexpr std::uint32_t kEnHorseBoostFlag = 0x1u;
+                const std::uint32_t horse_flags = *reinterpret_cast<const std::uint32_t*>(
+                    ride_actor + g_active_profile->enhorse_state_flags_offset);
+                epona_running = (horse_flags & kEnHorseBoostFlag) != 0;
                 g_sprinting_now = false;
             }
         }
@@ -329,18 +330,12 @@ void DrawLinkSprintEscMenuSection() {
                                          &g_config.min_move_speed, &min_v, &max_v, "%.2f", 0);
     }
 
-    changed |= g_imgui.checkbox("FOV Dinamico na Epona##ls", &g_config.epona_fov_enabled);
+    changed |= g_imgui.checkbox("FOV no Dash da Epona##ls", &g_config.epona_fov_enabled);
     {
         const float min_v = -30.0f;
         const float max_v = 60.0f;
-        changed |= g_imgui.slider_scalar("Aumento de FOV (Epona)##ls", kImGuiDataTypeFloat,
+        changed |= g_imgui.slider_scalar("Aumento de FOV (Dash Epona)##ls", kImGuiDataTypeFloat,
                                          &g_config.epona_fov_boost, &min_v, &max_v, "%.1f deg", 0);
-    }
-    {
-        const float min_v = 0.5f;
-        const float max_v = 15.0f;
-        changed |= g_imgui.slider_scalar("Velocidade Minima (Epona)##ls", kImGuiDataTypeFloat,
-                                         &g_config.epona_min_speed, &min_v, &max_v, "%.1f", 0);
     }
 
     changed |= g_imgui.checkbox("Recarregar INI Automatico##ls", &g_config.hot_reload);
